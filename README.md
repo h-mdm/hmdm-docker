@@ -1,230 +1,156 @@
-# Docker image for Headwind MDM
-
-Headwind MDM is an open source mobile device management software for Android 
-devices. It has been originally designed for Ubuntu Linux. This image helps
-to run Headwind MDM on any Linux.
-
-Headwind MDM project URL: https://h-mdm.com
-
-## TL;DR
-
-For a quick start, proceed directly to the ["Running with the most common options by Docker Compose"](#quickstart) section.
-
-## Summary
-
-The image is based on Ubuntu 22.04 and Tomcat 9.
-
-It doesn't include PostgreSQL and certbot, so they need to be started in
-separate containers or on the host machine.
-
-As an alternative, you can use docker-compose to run Headwind MDM and all 
-required packages (certbot, PostgreSQL) on a fresh virtual machine with the 
-most common options (see below).
-
-## Building the image from the source code
-
-Before building the image, review the default variables (in particular the 
-Headwind MDM URL) in the Dockerfile and change them if required.
-
-The build command is:
-
-    docker build -t headwindmdm/hmdm:0.1.9 .
-
-## Prerequisites
-
-1. Create the PostgreSQL database for Headwind MDM, and use the environment
-variables SQL_HOST, SQL_BASE, SQL_USER, SQL_PASS to define the database access
-credentials.
-
-Default values are: SQL_HOST=localhost, SQL_BASE=hmdm, SQL_USER=hmdm,
-SQL_PASS=topsecret
-
-2. If you want to use HTTPS, install certbot and generate the certificate for
-the domain where Headwind MDM should be installed.
-
-    certbot certonly --standalone --force-renewal -d mdm.your-domain.com 
-
-## Running the Docker container
-
-**Works with the external PostgreSQL database only. Default database installation on localhost DOES NOT WORK!**
-
-**Please set up your domain name when running Headwind MDM!**
-
-To create the container, use the command:
-
-    docker run -d -p 443:8443 -p 31000:31000 -e SQL_HOST=database.host -e SQL_BASE=hmdm -e SQL_USER=hmdm -e SQL_PASS=password -e BASE_DOMAIN=mdm.your-domain.com -v /etc/letsencrypt:/etc/letsencrypt -v $(pwd)/volumes/work:/usr/local/tomcat/work --name="hmdm" headwindmdm/hmdm:0.1.9
-
-If everything is fine, Headwind MDM will become available via the url 
-`https://mdm.your-domain.com` in a few seconds. 
-
-To view logs, use the command:
-
-    docker logs hmdm
-
-Stop and start the container:
-
-    docker stop hmdm
-    docker start hmdm
-
-Connect to the container for debugging:
-
-    docker exec -it hmdm /bin/bash
-
-## Configuration of Headwind MDM
-
-The container is configured by the environment variables.
-
-The full list of variables can be found in the Dockerfile.
-
-## First start and subsequent starts
-
-At first start, Headwind MDM performs the initialization:
-
-  - Creates the config files using the environment
-  - Initializes the database
-  - Converts the LetsEncrypt's (or your own) SSL certificates to a JKS keystore
-
-Subsequent starts of the container skip this step, but you can force the
-configuration renewal by setting the following environment variable:
-
-FORCE_RECONFIGURE=true
-
-When this variable is set to true, the configuration is always re-created by the
-Headwind MDM entry point script. 
-
-<a id="quickstart"></a>
-## Running with the most common options by Docker Compose
-
-Docker-Compose requires just two files to start Headwind MDM: 
-    .env
-    docker-compose.yaml
-
-For a simple start of Headwind MDM on a fresh virtual machine, run the 
-following commands.
-
-    apt install -y docker-compose
-    cd hmdm-docker
-    cp .env.example .env
-    vim .env              # Replace ADMIN_EMAIL and BASE_DOMAIN to your values
-    docker-compose up
-
-The command `docker-compose up` will start Headwind MDM in the interactive 
-mode where you can easily trace and fix errors.
-
-Once Headwind MDM start is successful, you can start it in the background
-(detached) mode by using the command:
-
-    docker-compose up -d
-
-To view logs, use the command:
-
-    docker-compose logs hmdm -f
-
-To stop (but not remove) the service, use the command:
-
-    docker-compose stop
-
-## Using this Docker container with the Premium version
-
-To run Premium version, you need to change the HMDM_VARIANT, DOWNLOAD_CREDENTIALS
-and HMDM_URL variables in the .env file. To get the trial URLs, credentials and
-license keys, please fill the form at
-
-https://h-mdm.com/contact-us/
-
-## Updating the software
-
-To update Headwind MDM web panel, sign in, and download the new version through
-**admin -> check for updates** (click "Update" to download updates).
-
-Once the update is downloaded, restart the container - it should install the 
-new version.
-
-    docker-compose restart hmdm
-	
-Notice: using start and stop instead of restart WILL NOT run the update.
-
-In the browser, reload the Headwind MDM web application (Ctrl-F5 in Chrome), 
-and check the version through **admin -> About**. If you still see the old 
-version, try clearing the browser cache.
-
-To update both Headwind MDM and Tomcat services, compare the version of the 
-hmdm container in docker-compose.yaml with the latest tag at 
-https://github.com/h-mdm/hmdm-docker. 
-
-If your version is outdated, update the version number in docker-compose.yaml 
-and pull the changes:
-
-    docker-compose up -d
-
-## Attaching to the container
-
-You may need to attach to the container to change the Headwind MDM configuration
-in order to adjust some advanced settings.
-
-To find the container ID, use the command
-
-    docker ps
-
-Find the container ID of the image headwindmdm/hmdm:0.1.9, then run the command
-
-    docker exec -it containerid /bin/bash
-
-For example:
-
-    docker exec -it e81d47acec21 /bin/bash
-
-Notice: the container needs to be started before attaching to it.
-
-## Resetting the container
-
-If something goes wrong, you may wish to reset the container and reinstall it 
-from scratch. The command 
-
-    docker-compose down
-    
-may not be enough, as it doesn't clear the downloaded files and initialized 
-database.
-
-To wipe all data, remove all entries in the `volumes` subdirectory:
-
-    rm -rf volumes/db volumes/work
-    
-(we recommend to keep the `volumes/letsencrypt` subdirectory to avoid problems
-with exceeding the LetsEncrypt certificate generation threshold).
-
-There is also an interactive script removing the data:
-
-    ./remove-all.sh
-
-As an alternative, you can set the parameter in the .env file:
-
-    FORCE_RECONFIGURE=true
-    
-Important: this parameter should be unset after the initial setup, otherwise
-you may lose the application settings.
-
-## Configuring Headwind MDM
-
-The Headwind MDM config file is mapped to `volumes/hmdm-config/ROOT.xml`. 
-
-Restarting the container applies the changes. To avoid loss of changes, make sure 
-the `FORCE_RECONFIGURE` flag is not set in the `.env` file (this flag forces 
-the container to reset the XML config file to its default state).
-
-## Using custom SSL certificates in Docker Compose
-
-To use custom SSL certificates
-
-- Comment out the whole certbot: section in docker-compose.yaml
-- Create the subdirectory ./volumes/letsencrypt/live/your-domain.com/
-- Copy the private key, certificate, and full certificate chain
-- in the PEM (base64) format to that subdirectory. Use the following names:
-- cert.pem, fullchain.pem, privkey.pem
-
-To use plain HTTP, edit the contents of the docker-compose.yaml:
-
-- Comment out the certbot: section
-- Uncomment the port 80 forwarding
-- Set the environment variable in the .env file: PROTOCOL=http
-
+# Headwind MDM 7 container
+
+This branch of [hmdm-docker](https://github.com/h-mdm/hmdm-docker) packages
+Headwind MDM Community 7.05.2 with Android launcher 6.40. It runs Tomcat 10.1
+and Java 17 as UID/GID `10001`. The [7.05.2 native installer](https://h-mdm.com/download/)
+uses Tomcat 11 and supplies a WAR plus a separate set of shared JARs. This image
+takes both from the same SHA-256-verified installer and installs the JARs under
+Tomcat's `lib/`. The installer includes Guice 7.0.0, Jackson 2.19.2, Jersey
+3.1.11, PostgreSQL JDBC 42.7.7 and Liquibase 4.8.0 alongside its other runtime
+dependencies. List all 106 JAR filenames and versions with
+`unzip -Z1 hmdm-7.05-install-ubuntu.zip 'hmdm-install/lib/*.jar'`.
+[artifacts.sha256](artifacts.sha256) pins the installer and the six APKs used
+by the initialization SQL. The image uses a Tomcat base digest and the
+Ubuntu package snapshot dated 2026-12-03. The public Git tags currently
+end at v5.41.4 and the Jakarta development branch has different build
+dependencies. The installer is the release artifact for this build.
+
+The image bakes in the WAR. This removes the runtime WAR download and any
+dependency on a previous WAR cache. The entrypoint regenerates the Tomcat
+context and initialization SQL on each start and installs the APKs that are
+missing from the files volume via atomic placement. An empty database gets
+its schema from Liquibase. The entrypoint uses the native application startup
+signal, then seeds the defaults in one SQL transaction and restarts Tomcat.
+An initialized database retains its existing data and receives Liquibase
+migrations on startup. Fresh configurations use long polling when MQTT is
+disabled. Existing configurations retain their notification settings.
+Tomcat treats `${...}` in context values as property expressions, so the
+entrypoint rejects that sequence in values written to the context.
+
+## Local smoke test
+
+Use Docker Compose v2 with a disposable project and database. PostgreSQL 17
+stays on the Compose network. The application is published on loopback.
+Generate the fixture passwords locally.
+
+```sh
+export TEST_SQL_PASSWORD="$(openssl rand -hex 24)"
+export TEST_SHARED_SECRET="$(openssl rand -hex 24)"
+export TEST_ADMIN_PASSWORD="$(openssl rand -hex 24)Aa9!"
+docker compose -p hmdm-v7-test up -d --build
+python3 tests/check-api.py fresh
+docker compose -p hmdm-v7-test exec -T app id
+docker compose -p hmdm-v7-test restart app
+python3 tests/check-api.py restart
+```
+
+The check logs in with the vendor's initial admin credentials, resets the
+password through the API, verifies an authenticated session, and calls the
+sync and long-polling endpoints for an enrolled fixture. It queues an app
+settings notification and expects the poll to deliver it. Add
+`--check-idle-poll` to verify the vendor's idle timeout, which returns HTTP
+500 after about one minute. [Launcher 6.40](https://github.com/h-mdm/hmdm-android/blob/b57503762d64b56214919b1207d505870b727cf8/app/src/main/java/com/hmdm/launcher/service/PushLongPollingService.java)
+handles that timeout and keeps polling. To override the published port, set `TEST_PORT` and pass
+`--url http://127.0.0.1:<port>` to the script. Use
+`docker compose -p hmdm-v7-test down` when done. Add `--volumes` only if you
+intend to discard this project's fixture data.
+
+## Runtime settings
+
+| Variable | Meaning and default |
+| --- | --- |
+| `SQL_HOST`, `SQL_PORT`, `SQL_BASE`, `SQL_USER`, `SQL_PASS` | PostgreSQL endpoint and credentials. Host `localhost`, port `5432`, database and user `hmdm`. Supply the password from a secret. |
+| `BASE_DOMAIN`, `PROTOCOL` | Public host with optional port, and `http` or `https`. Defaults to `http://localhost:8080`. Set `PROTOCOL=https` behind a TLS-terminating reverse proxy. |
+| `ADMIN_EMAIL`, `INSTALL_LANGUAGE` | Seed admin email and initial data language. Set an email for deployment. Languages `en` (default) and `ru`. |
+| `SHARED_SECRET` | Required Headwind request-signature secret. Preserve the existing value for an upgrade. |
+| `HMDM_VARIANT`, `CLIENT_VERSION` | Accepts `os` and `6.40`, respectively. Update the image inputs when changing the bundled release. |
+| `FORCE_RECONFIGURE` | Legacy compatibility. Context and SQL are regenerated on every start. |
+| `MQTT_SERVER_URI`, `MQTT_EXTERNAL` | Empty URI disables MQTT. If enabled, set `MQTT_EXTERNAL=1` for an external broker. The default `0` selects the embedded broker when the URI is configured. |
+| `DB_WAIT_TIMEOUT_SECONDS`, `INIT_TIMEOUT_SECONDS` | Wait for PostgreSQL (default `120`) and the native first-boot signal (default `180`). |
+| `TLS_ENABLED`, `HTTPS_CERT_PATH` | Optional Tomcat TLS on 8443, disabled by default. When enabled, mount the certificate directory as readable by UID 10001. Override filenames with `HTTPS_CERT`, `HTTPS_FULLCHAIN`, `HTTPS_PRIVKEY` (defaults `cert.pem`, `fullchain.pem`, `privkey.pem`). Reverse-proxy deployments use HTTP 8080. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SSL`, `SMTP_STARTTLS`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM` | Optional native email settings. |
+
+Mount durable storage at `/usr/local/tomcat/work/files`, `work/plugins` and
+`work/cache` under that Tomcat home. Files and plugins hold application
+data. The legacy cache mount remains compatible with existing layouts. The v7 entrypoint does not use it to cache the WAR. Give UID 10001
+write access through the volume group. Tomcat writes ephemeral configuration,
+logs, unpacked web content and temporary files to the container filesystem.
+
+## Upgrade from 5.41.4
+
+The upstream native `migrate.sh` stops Tomcat 9, installs Tomcat 11 and its
+libraries, copies the legacy work directory and context, then deploys the
+v7 WAR. The running application applies the Liquibase changes. For containers,
+replace the image and reconstruct the context from environment variables.
+Keep the same public URL, shared secret, PostgreSQL credentials, uploaded files
+and compatible plugin data. Keep the legacy writer stopped until validation
+passes. Preserve a matching, restorable database and files backup for rollback.
+Roll back by restoring that pre-upgrade backup and running the matching v5 image.
+
+For a local rehearsal, use
+`headwindmdm/hmdm:0.1.9@sha256:3550b48408407fca8ce692017e8e1be7bbf3442629d33de4072eb73b6188325e`
+with `HMDM_URL=https://h-mdm.com/files/hmdm-5.41.4-os.war` and launcher 6.40 on
+PostgreSQL 17. The legacy WAR SHA-256 is
+`dea940610d211309325858ae2158f9632d72e33f15bb9b57a11c0dd5e9949bff`.
+Run `tests/check-api.py legacy --device migration-fixture` against it with a
+locally generated `TEST_ADMIN_PASSWORD`. For the disposable fixture, set
+configuration 1 to polling through the panel, or run
+`UPDATE configurations SET pushoptions='polling' WHERE id=1;` in its database.
+Stop the legacy application, take a
+`pg_dump -Fc`, restore it into a fresh database using
+`pg_restore --exit-on-error --no-owner --no-acl` as its owner, and start this
+v7 image against the restored database. Mount the matching legacy files and
+plugins with group write access. Run
+`tests/check-api.py migrated --device migration-fixture` against v7 with the
+same password. Compare the fixture, application counts and Liquibase history.
+
+## Kubernetes Pod Security
+
+Use this fragment in the Deployment's pod template. Port 8080 needs no
+privileged bind capability. The image starts as UID/GID 10001, so the startup
+script can use group-writable data volumes without root, a privileged init
+container or ownership changes at startup.
+
+```yaml
+spec:
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    runAsGroup: 10001
+    fsGroup: 10001
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: hmdm
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: ["ALL"]
+```
+
+Dropping all capabilities removes elevated Linux operations from the process.
+Disabling privilege escalation blocks acquisition of new privileges on exec.
+`RuntimeDefault` applies the container runtime's syscall filter. The service
+account token can stay unmounted because the panel uses PostgreSQL and has
+no Kubernetes API dependency. `fsGroup` gives the application group access
+to data volumes when the storage driver supports it. Verify ownership and
+permissions on any existing subpaths before upgrading.
+
+This is a starting point for the
+[Kubernetes Restricted Pod Security Standard](https://kubernetes.io/docs/concepts/security/pod-security-standards/#restricted).
+Validate the complete workload at admission, including all containers and
+volumes. A read-only root filesystem is a separate hardening control. The
+default setup needs writable `conf/`, `webapps/`, `work/`, `temp/` and
+`logs/` under `/usr/local/tomcat`. For a read-only root filesystem, populate
+writable volumes for `conf/` and `webapps/` from the image first, including
+`ROOT.war`. Provide writable ephemeral volumes for `work/`, `temp/` and
+`logs/`, and retain the three data mounts under `work/`. This layout was tested
+locally with a fresh PostgreSQL 17 database and the API smoke test. If Tomcat
+terminates TLS, it also needs to write the generated keystore under `ssl/`.
+
+Behind an ingress with TLS termination, use `PROTOCOL=https` for the public
+URL and route to HTTP port 8080. Remove the legacy `HMDM_URL` override and
+pin the image digest. Allow more than 60 seconds for polling responses at the
+reverse proxy and size the startup probe for migration. Rehearse the upgrade
+with restored data and launcher 6.40 before rollout.
