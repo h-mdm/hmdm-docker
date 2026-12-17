@@ -1,5 +1,4 @@
-version: '3'
-
+---
 services:
 
   # To use custom SSL certificates:
@@ -23,9 +22,7 @@ services:
     entrypoint: "certbot certonly --non-interactive --agree-tos -m ${ADMIN_EMAIL} --standalone -d ${BASE_DOMAIN}"
 
   postgresql:
-    image: postgres:12-alpine
-    ports:
-      - 5432:5432
+    image: postgres:17-alpine
     environment:
       POSTGRES_USER: ${SQL_USER}
       POSTGRES_PASSWORD: ${SQL_PASS}
